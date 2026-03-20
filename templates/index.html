@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Veryfi Demo</title>
+        <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    </head>
+    <body>
+        <div class="container">
+            <h1>Veryfi Document Demo</h1>
+
+            <div class="capture-section">
+                <video id="video" autoplay playsinline></video>
+                <canvas id="canvas" style="display:none;"></canvas>
+                <div class="button-group">
+                    <button id="start-camera" onclick="startCamera()">Start Camera</button>
+                    <button id="capture-btn" onclick="captureImage()" disabled>Capture Document</button>
+                    <button id="stop-camera" onclick="stopCamera()" disabled>Stop Camera</button>
+                </div>
+                <div class="upload-section">
+                    <p>Or upload a file:</p>
+                    <input type="file" id="file-upload" accept="image/*,application/pdf" onchange="uploadFile(this)">
+                </div>
+            </div>
+
+            <div id="loading" style="display:none;">
+                <p>Processing document...</p>
+            </div>
+
+            <div id="result-container" style="display:none;"></div>
+        </div>
+
+        <script>
+            let stream = null;
+
+            async function startCamera() {
+                try {
+                    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+                    document.getElementById('video').srcObject = stream;
+                    document.getElementById('capture-btn').disabled = false;
+                    document.getElementById('start-camera').disabled = true;
+                    document.getElementById('stop-camera').disabled = false;
+                } catch (err) {
+                    alert('Camera access denied. Please use the file upload instead.');
+                }
+            }
+
+            function captureImage() {
+                const video = document.getElementById('video');
+                const canvas = document.getElementById('canvas');
+                canvas.width = video.videoWidth;
+                canvas.height = video.videoHeight;
+                canvas.getContext('2d').drawImage(video, 0, 0);
+                canvas.toBlob(blob => {
+                    sendToBackend(blob, 'capture.jpg');
+                }, 'image/jpeg');
+            }
+
+            function uploadFile(input) {
+                const file = input.files[0];
+                if (file) {
+                    sendToBackend(file, file.name);
+                }
+            }
+
+            function stopCamera() {
+                if (!stream) return;
+                const tracks = stream.getTracks();
+                tracks.forEach(t => t.stop());
+                stream = null;
+                const videoEl = document.getElementById('video');
+                videoEl.srcObject = null;
+                document.getElementById('capture-btn').disabled = true;
+                document.getElementById('start-camera').disabled = false;
+                document.getElementById('stop-camera').disabled = true;
+            }
+
+            async function sendToBackend(blob, filename) {
+                document.getElementById('loading').style.display = 'block';
+                document.getElementById('result-container').style.display = 'none';
+
+                const formData = new FormData();
+                formData.append('file', blob, filename);
+
+                try {
+                    const response = await fetch('/process', {
+                        method: 'POST',
+                        body: formData
+                    });
+                    const data = await response.json();
+                    displayResult(data);
+                } catch (err) {
+                    alert('Error processing document. Please try again.');
+                } finally {
+                    document.getElementById('loading').style.display = 'none';
+                }
+            }
+
+            function displayResult(data) {
+                const container = document.getElementById('result-container');
+                container.style.display = 'block';
+
+                const docType = data.doc_type || 'Unknown Document';
+                const isDuplicate = data.is_duplicate;
+
+                function buildTable(obj, title) {
+                    if (!obj || typeof obj !== 'object' || Object.keys(obj).length === 0) return '';
+
+                    let rows = '';
+                    for (const [key, value] of Object.entries(obj)) {
+                        if (value === null || value === undefined || value === '') continue;
+                        const label = key.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+                        const displayValue = typeof value === 'object' ? JSON.stringify(value) : value;
+                        rows += `<tr><td class="label">${label}</td><td class="value">${displayValue}</td></tr>`;
+                    }
+
+                    return rows ? `
+                        <div class="section">
+                            <h3>${title}</h3>
+                            <table><tbody>${rows}</tbody></table>
+                        </div>` : '';
+                }
+
+                function buildLineItems(items) {
+                    if (!items || items.length === 0) return '';
+
+                    const headers = [...new Set(items.flatMap(item => Object.keys(item)))];
+
+                    const headerRow = headers.map(h =>
+                        `<th>${h.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())}</th>`
+                    ).join('');
+
+                    const bodyRows = items.map(item =>
+                        `<tr>${headers.map(h => `<td>${item[h] ?? 'N/A'}</td>`).join('')}</tr>`
+                    ).join('');
+
+                    return `
+                        <div class="section">
+                            <h3>Line Items</h3>
+                            <table>
+                                <thead><tr>${headerRow}</tr></thead>
+                                <tbody>${bodyRows}</tbody>
+                            </table>
+                        </div>`;
+                }
+
+                const { line_items, raw, ...topLevel } = data;
+
+                const cardHTML = `
+                    <div class="card">
+                        <div class="card-header">
+                            <span class="badge">${docType}</span>
+                            ${isDuplicate ? '<span class="badge duplicate">Duplicate</span>' : ''}
+                        </div>
+                        ${buildTable(topLevel, 'Document Details')}
+                        ${buildLineItems(line_items)}
+                    </div>`;
+
+                container.innerHTML = cardHTML;
+            }
+        </script>
+    </body>
+</html>
