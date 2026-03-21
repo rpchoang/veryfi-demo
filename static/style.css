@@ -6,27 +6,116 @@
 
 body {
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    background: #f5f5f5;
+    background: linear-gradient(135deg, #1E3A8A 0%, #0F766E 100%);
+    background-attachment: fixed;
+    min-height: 100vh;
     color: #333;
     padding: 20px;
 }
 
 .container {
-    max-width: 720px;
+    max-width: 100%;
     margin: 0 auto;
 }
 
-h1 {
+.main-wrapper {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: flex-start;
+    gap: 32px;
+}
+
+.header-container {
+    text-align: center;
     margin-bottom: 24px;
+}
+
+.logo {
+    height: 48px;
+    width: auto;
+    margin-bottom: 8px;
+}
+
+h1 {
+    margin-bottom: 0;
     font-size: 24px;
+    text-align: center;
+    color: white;
+}
+
+.mascot {
+    width: 250px;
+    height: auto;
+    margin-top: 20px;
+    justify-self: end;
 }
 
 .capture-section {
-    background: white;
+    grid-column: 2;
+    width: 100%;
+    max-width: 720px;
+    background: #F4F9F9;
     border-radius: 12px;
     padding: 24px;
     margin-bottom: 24px;
-    box-shadow: 0 1px 4px rgba(0,0,0,0.1);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+}
+
+.supported-docs {
+    grid-column: 3;
+    background: #F4F9F9;
+    border-radius: 12px;
+    padding: 24px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+    justify-self: start;
+    width: 100%;
+    max-width: 320px;
+}
+
+.supported-docs h3 {
+    color: #1E3A8A;
+    margin-bottom: 12px;
+    font-size: 16px;
+}
+
+.supported-docs p {
+    font-size: 14px;
+    color: #666;
+    margin-bottom: 16px;
+    line-height: 1.4;
+}
+
+.doc-list {
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.doc-list li {
+    padding: 4px 12px;
+    border-radius: 16px;
+    font-size: 12px;
+    font-weight: 600;
+    background: #DBEAFE;
+    color: #1E3A8A;
+}
+
+@media (max-width: 1024px) {
+    .main-wrapper {
+        grid-template-columns: 1fr;
+    }
+    .mascot {
+        justify-self: center;
+        margin-top: 0;
+    }
+    .capture-section {
+        grid-column: 1;
+    }
+    .supported-docs {
+        grid-column: 1;
+        justify-self: center;
+    }
 }
 
 video {
@@ -47,7 +136,7 @@ button {
     padding: 10px 20px;
     border: none;
     border-radius: 8px;
-    background: #4F46E5;
+    background: #0F766E;
     color: white;
     font-size: 14px;
     cursor: pointer;
@@ -71,14 +160,24 @@ button:disabled {
 #loading {
     text-align: center;
     padding: 24px;
-    color: #666;
+    color: white;
+}
+
+#result-container {
+    display: flex;
+    justify-content: center;
 }
 
 .card {
-    background: white;
+    background: #F4F9F9;
     border-radius: 12px;
     padding: 24px;
-    box-shadow: 0 1px 4px rgba(0,0,0,0.1);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+    width: auto;
+    max-width: calc(100vw - 40px);
+    overflow-x: auto;
+    display: block;
+    margin: 0 auto;
 }
 
 .card-header {
@@ -92,8 +191,8 @@ button:disabled {
     border-radius: 20px;
     font-size: 12px;
     font-weight: 600;
-    background: #EEF2FF;
-    color: #4F46E5;
+    background: #DBEAFE;
+    color: #1E3A8A;
     text-transform: uppercase;
 }
 
@@ -117,7 +216,7 @@ button:disabled {
     display: flex;
     justify-content: space-between;
     padding-bottom: 12px;
-    border-bottom: 1px solid #f0f0f0;
+    border-bottom: 1px solid #D1E3E3;
 }
 
 .label {
@@ -130,30 +229,49 @@ button:disabled {
     font-weight: 500;
 }
 
-.line-items {
+.section {
     margin-top: 20px;
 }
 
-.line-items h3 {
+.section h3 {
     font-size: 14px;
     margin-bottom: 12px;
-    color: #666;
+    color: #0F766E;
 }
 
 table {
-    width: 100%;
+    display: table;
+    margin: 0 auto;
+    width: auto;
+    max-width: 100%;
     border-collapse: collapse;
     font-size: 14px;
+    table-layout: auto;
 }
 
 th {
     text-align: left;
-    padding: 8px;
-    border-bottom: 2px solid #f0f0f0;
-    color: #666;
+    padding: 6px 8px;
+    background: #E8F2F2;
+    border-bottom: 2px solid #D1E3E3;
+    color: #1E3A8A;
+    font-weight: 600;
+    min-width: 10ch;
+    max-width: 30ch;
+    overflow-wrap: break-word;
+    word-break: normal;
+    white-space: normal;
+    hyphens: auto;
 }
 
 td {
-    padding: 8px;
-    border-bottom: 1px solid #f0f0f0;
+    padding: 6px 8px;
+    border-bottom: 1px solid #D1E3E3;
+    vertical-align: top;
+    min-width: 10ch;
+    max-width: 30ch;
+    overflow-wrap: break-word;
+    word-break: normal;
+    white-space: normal;
+    hyphens: auto;
 }

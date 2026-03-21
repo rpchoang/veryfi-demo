@@ -8,24 +8,54 @@
     </head>
     <body>
         <div class="container">
-            <h1>Veryfi Document Demo</h1>
+            <div class="header-container">
+                <a href="https://www.veryfi.com/" target="_blank" rel="noopener noreferrer">
+                    <img src="{{ url_for('static', filename='Veryfi_logo.svg') }}" alt="Veryfi Logo" class="logo">
+                </a>
+                <h1>Browser Lens & Document Classification Demo</h1>
+            </div>
 
-            <div class="capture-section">
-                <video id="video" autoplay playsinline></video>
-                <canvas id="canvas" style="display:none;"></canvas>
-                <div class="button-group">
-                    <button id="start-camera" onclick="startCamera()">Start Camera</button>
-                    <button id="capture-btn" onclick="captureImage()" disabled>Capture Document</button>
-                    <button id="stop-camera" onclick="stopCamera()" disabled>Stop Camera</button>
+            <div class="main-wrapper">
+                <img src="{{ url_for('static', filename='vee_magician.png') }}" alt="Vee Magician" class="mascot">
+                <div class="capture-section">
+                    <video id="video" autoplay playsinline></video>
+                    <canvas id="canvas" style="display:none;"></canvas>
+                    <div class="button-group">
+                        <button id="start-camera" onclick="startCamera()">Start Camera</button>
+                        <button id="capture-btn" onclick="captureImage()" disabled>Capture Document</button>
+                        <button id="stop-camera" onclick="stopCamera()" disabled>Stop Camera</button>
+                    </div>
+                    <div class="upload-section">
+                        <p>Or upload a file:</p>
+                        <input type="file" id="file-upload" accept="image/*,application/pdf" onchange="uploadFile(this)">
+                    </div>
                 </div>
-                <div class="upload-section">
-                    <p>Or upload a file:</p>
-                    <input type="file" id="file-upload" accept="image/*,application/pdf" onchange="uploadFile(this)">
+                
+                <div class="supported-docs">
+                    <h3>Supported Documents</h3>
+                    <p>The classification engine automatically detects and processes these document types:</p>
+                    <ul class="doc-list">
+                        <li>Bank Statement</li>
+                        <li>Business Card</li>
+                        <li>Check</li>
+                        <li>Contract</li>
+                        <li>Credit Note</li>
+                        <li>Invoice</li>
+                        <li>Other</li>
+                        <li>Packing Slip</li>
+                        <li>Purchase Order</li>
+                        <li>Receipt</li>
+                        <li>Remittance Advice</li>
+                        <li>Statement</li>
+                        <li>W-2</li>
+                        <li>W-8</li>
+                        <li>W-9</li>
+                    </ul>
                 </div>
             </div>
 
             <div id="loading" style="display:none;">
-                <p>Processing document...</p>
+                <p id="loading-text">Processing document</p>
             </div>
 
             <div id="result-container" style="display:none;"></div>
@@ -33,6 +63,7 @@
 
         <script>
             let stream = null;
+            let loadingInterval = null;
 
             async function startCamera() {
                 try {
@@ -80,6 +111,14 @@
                 document.getElementById('loading').style.display = 'block';
                 document.getElementById('result-container').style.display = 'none';
 
+                if (loadingInterval) clearInterval(loadingInterval);
+                const loadingText = document.getElementById('loading-text');
+                let dotCount = 0;
+                loadingInterval = setInterval(() => {
+                    dotCount = (dotCount + 1) % 4;
+                    loadingText.innerText = 'Processing document' + '.'.repeat(dotCount);
+                }, 500);
+
                 const formData = new FormData();
                 formData.append('file', blob, filename);
 
@@ -93,11 +132,14 @@
                 } catch (err) {
                     alert('Error processing document. Please try again.');
                 } finally {
+                    if (loadingInterval) clearInterval(loadingInterval);
+                    loadingInterval = null;
                     document.getElementById('loading').style.display = 'none';
                 }
             }
 
             function displayResult(data) {
+                console.log(JSON.stringify(data, null, 2));
                 const container = document.getElementById('result-container');
                 container.style.display = 'block';
 
@@ -107,55 +149,93 @@
                 function buildTable(obj, title) {
                     if (!obj || typeof obj !== 'object' || Object.keys(obj).length === 0) return '';
 
-                    let rows = '';
+                    const headers = [];
+                    const values = [];
+
                     for (const [key, value] of Object.entries(obj)) {
                         if (value === null || value === undefined || value === '') continue;
                         const label = key.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
-                        const displayValue = typeof value === 'object' ? JSON.stringify(value) : value;
-                        rows += `<tr><td class="label">${label}</td><td class="value">${displayValue}</td></tr>`;
+                        const displayValue = typeof value === 'object' ? JSON.stringify(value) : String(value);
+                        
+                        headers.push(label);
+                        values.push(displayValue.replace(/</g, '&lt;').replace(/>/g, '&gt;'));
                     }
 
-                    return rows ? `
+                    if (headers.length === 0) return '';
+
+                    const headerRow = headers.map(h => `<th style="white-space: nowrap; max-width: none;">${h}</th>`).join('');
+                    const valueRow = values.map(v => `<td style="white-space: nowrap; max-width: none;">${v}</td>`).join('');
+
+                    return `
                         <div class="section">
                             <h3>${title}</h3>
-                            <table><tbody>${rows}</tbody></table>
-                        </div>` : '';
+                            <table style="width: auto;">
+                                <thead><tr>${headerRow}</tr></thead>
+                                <tbody><tr>${valueRow}</tr></tbody>
+                            </table>
+                        </div>`;
                 }
 
                 function buildLineItems(items) {
                     if (!items || items.length === 0) return '';
 
-                    const headers = [...new Set(items.flatMap(item => Object.keys(item)))];
+                    let headers = [...new Set(items.flatMap(item => Object.keys(item)))];
 
-                    const headerRow = headers.map(h =>
-                        `<th>${h.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())}</th>`
-                    ).join('');
+                    // Filter out columns where all rows are undefined, null, or empty strings
+                    headers = headers.filter(h => items.some(item => item[h] !== undefined && item[h] !== null && item[h] !== ''));
 
-                    const bodyRows = items.map(item =>
-                        `<tr>${headers.map(h => `<td>${item[h] ?? 'N/A'}</td>`).join('')}</tr>`
-                    ).join('');
+                    if (headers.length === 0) return '';
+
+                    // compute max token length per column (longest whitespace-separated word)
+                    const maxLens = headers.map(h => h.length);
+
+                    const rows = items.map(item => {
+                        return headers.map((h, idx) => {
+                            const v = item[h] === undefined || item[h] === null ? 'N/A' : String(item[h]);
+                            const tokens = v.split(/\s+/).filter(Boolean);
+                            const longestToken = tokens.reduce((m, t) => Math.max(m, t.length), 0);
+                            maxLens[idx] = Math.max(maxLens[idx], longestToken);
+                            return v.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                        });
+                    });
+
+                    // compute widths in ch, cap at 30ch and provide minimum 8ch
+                    const colWidths = maxLens.map(l => Math.min(Math.max(l, 8), 30));
+
+                    const headerRow = headers.map(h => `<th>${h.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())}</th>`).join('');
+
+                    const bodyRows = rows.map(row => `<tr>${row.map(cell => `<td>${cell}</td>`).join('')}</tr>`).join('');
+
+                    const colgroup = colWidths.map(w => `<col style="width: ${w}ch">`).join('');
 
                     return `
                         <div class="section">
                             <h3>Line Items</h3>
-                            <table>
+                            <table style="table-layout: fixed; width: auto;">
+                                <colgroup>${colgroup}</colgroup>
                                 <thead><tr>${headerRow}</tr></thead>
                                 <tbody>${bodyRows}</tbody>
                             </table>
                         </div>`;
                 }
 
-                const { line_items, raw, ...topLevel } = data;
+                const { line_items, raw, is_duplicate, ...topLevel } = data;
 
-                const cardHTML = `
+                let cardHTML = `
                     <div class="card">
                         <div class="card-header">
                             <span class="badge">${docType}</span>
                             ${isDuplicate ? '<span class="badge duplicate">Duplicate</span>' : ''}
                         </div>
                         ${buildTable(topLevel, 'Document Details')}
+                    </div>`;
+
+                if (line_items && line_items.length > 0) {
+                    cardHTML += `
+                    <div class="card">
                         ${buildLineItems(line_items)}
                     </div>`;
+                }
 
                 container.innerHTML = cardHTML;
             }
