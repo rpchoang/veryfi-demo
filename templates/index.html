@@ -3,7 +3,9 @@
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Veryfi Demo</title>
+        <title>Veryfi OCR Demo</title>
+        <link rel="icon" href="{{ url_for('static', filename='Vee_Magician.png') }}" type="image/png">
+        <script src="https://unpkg.com/@veryfi/lens-v3@latest/dist/veryfi-lens.js"></script>
         <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
     </head>
     <body>
@@ -12,25 +14,50 @@
                 <a href="https://www.veryfi.com/" target="_blank" rel="noopener noreferrer">
                     <img src="{{ url_for('static', filename='Veryfi_logo.svg') }}" alt="Veryfi Logo" class="logo">
                 </a>
-                <h1>Browser Lens & Document Classification Demo</h1>
+                <h1>Document Classification Demo</h1>
             </div>
 
             <div class="main-wrapper">
-                <img src="{{ url_for('static', filename='vee_magician.png') }}" alt="Vee Magician" class="mascot">
-                <div class="capture-section">
-                    <video id="video" autoplay playsinline></video>
-                    <canvas id="canvas" style="display:none;"></canvas>
-                    <div class="button-group">
-                        <button id="start-camera" onclick="startCamera()">Start Camera</button>
-                        <button id="capture-btn" onclick="captureImage()" disabled>Capture Document</button>
-                        <button id="stop-camera" onclick="stopCamera()" disabled>Stop Camera</button>
-                    </div>
-                    <div class="upload-section">
-                        <p>Or upload a file:</p>
-                        <input type="file" id="file-upload" accept="image/*,application/pdf" onchange="uploadFile(this)">
+                <div class="left-panel">
+                    <img src="{{ url_for('static', filename='Vee_Magician.png') }}" alt="Vee Magician" class="mascot">
+                    <div class="use-cases">
+                        <h3>Example Use Cases</h3>
+                        <div class="use-case-buttons">
+                            <button onclick="window.location.href='/loyalty'">Customer Loyalty</button>
+                            <button onclick="window.location.href='/kyc'">KYC Check</button>
+                        </div>
                     </div>
                 </div>
-                
+
+                <div class="capture-section">
+                    <div class="drop-zone" id="drop-zone">
+                        <div class="drop-zone-icon">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                                <polyline points="16 16 12 12 8 16"></polyline>
+                                <line x1="12" y1="12" x2="12" y2="21"></line>
+                                <path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"></path>
+                            </svg>
+                        </div>
+                        <p class="drop-zone-text">Drag &amp; drop or <span class="drop-zone-link">click to upload</span></p>
+                        <p class="drop-zone-hint">Supports JPG, PNG, PDF</p>
+                        <input type="file" id="file-upload" accept="image/*,application/pdf" style="display:none;">
+                    </div>
+
+                    <button id="camera-btn" class="camera-btn" style="margin-top: 12px; width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px;">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+                        <span>Use Camera</span>
+                    </button>
+
+                    <div class="doc-preview" id="doc-preview" style="display:none;">
+                        <img id="preview-img" class="doc-thumb" style="display:none;" alt="Preview">
+                        <div id="preview-pdf" class="doc-thumb-pdf" style="display:none;">📄</div>
+                        <div class="doc-thumb-info">
+                            <div class="doc-thumb-name" id="preview-name"></div>
+                            <div class="doc-thumb-ready">Ready to process</div>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="supported-docs">
                     <h3>Supported Documents</h3>
                     <p>The classification engine automatically detects and processes these document types:</p>
@@ -55,190 +82,186 @@
             </div>
 
             <div id="loading" style="display:none;">
-                <p id="loading-text">Processing document</p>
+                <div class="spinner"></div>
+                <p id="loading-text">Processing document...</p>
             </div>
 
             <div id="result-container" style="display:none;"></div>
+            <div id="veryfi-camera" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 9999; display: none;"></div>
         </div>
 
         <script>
-            let stream = null;
-            let loadingInterval = null;
+            (function () {
+                const zone = document.getElementById('drop-zone');
+                const input = document.getElementById('file-upload');
 
-            async function startCamera() {
-                try {
-                    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-                    document.getElementById('video').srcObject = stream;
-                    document.getElementById('capture-btn').disabled = false;
-                    document.getElementById('start-camera').disabled = true;
-                    document.getElementById('stop-camera').disabled = false;
-                } catch (err) {
-                    alert('Camera access denied. Please use the file upload instead.');
+                zone.addEventListener('click', () => input.click());
+
+                zone.addEventListener('dragover', e => {
+                    e.preventDefault();
+                    zone.classList.add('drag-over');
+                });
+                zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+                zone.addEventListener('drop', e => {
+                    e.preventDefault();
+                    zone.classList.remove('drag-over');
+                    const file = e.dataTransfer.files[0];
+                    if (file) handleFile(file);
+                });
+
+                input.addEventListener('change', () => {
+                    const file = input.files[0];
+                    if (file) { input.value = ''; handleFile(file); }
+                });
+
+                function showThumbnail(file) {
+                    document.getElementById('preview-name').textContent = file.name;
+                    document.getElementById('doc-preview').style.display = 'flex';
+                    const img = document.getElementById('preview-img');
+                    const pdf = document.getElementById('preview-pdf');
+                    if (file.type.startsWith('image/')) {
+                        const reader = new FileReader();
+                        reader.onload = e => { img.src = e.target.result; img.style.display = 'block'; pdf.style.display = 'none'; };
+                        reader.readAsDataURL(file);
+                    } else {
+                        img.style.display = 'none';
+                        pdf.style.display = 'flex';
+                    }
                 }
-            }
 
-            function captureImage() {
-                const video = document.getElementById('video');
-                const canvas = document.getElementById('canvas');
-                canvas.width = video.videoWidth;
-                canvas.height = video.videoHeight;
-                canvas.getContext('2d').drawImage(video, 0, 0);
-                canvas.toBlob(blob => {
-                    sendToBackend(blob, 'capture.jpg');
-                }, 'image/jpeg');
-            }
-
-            function uploadFile(input) {
-                const file = input.files[0];
-                if (file) {
+                function handleFile(file) {
+                    showThumbnail(file);
                     sendToBackend(file, file.name);
                 }
-            }
 
-            function stopCamera() {
-                if (!stream) return;
-                const tracks = stream.getTracks();
-                tracks.forEach(t => t.stop());
-                stream = null;
-                const videoEl = document.getElementById('video');
-                videoEl.srcObject = null;
-                document.getElementById('capture-btn').disabled = true;
-                document.getElementById('start-camera').disabled = false;
-                document.getElementById('stop-camera').disabled = true;
-            }
+                async function sendToBackend(blob, filename) {
+                    document.getElementById('loading').style.display = 'block';
+                    document.getElementById('result-container').style.display = 'none';
+                    document.getElementById('result-container').innerHTML = '';
 
-            async function sendToBackend(blob, filename) {
-                document.getElementById('loading').style.display = 'block';
-                document.getElementById('result-container').style.display = 'none';
+                    const formData = new FormData();
+                    formData.append('file', blob, filename);
 
-                if (loadingInterval) clearInterval(loadingInterval);
-                const loadingText = document.getElementById('loading-text');
-                let dotCount = 0;
-                loadingInterval = setInterval(() => {
-                    dotCount = (dotCount + 1) % 4;
-                    loadingText.innerText = 'Processing document' + '.'.repeat(dotCount);
-                }, 500);
-
-                const formData = new FormData();
-                formData.append('file', blob, filename);
-
-                try {
-                    const response = await fetch('/process', {
-                        method: 'POST',
-                        body: formData
-                    });
-                    const data = await response.json();
-                    displayResult(data);
-                } catch (err) {
-                    alert('Error processing document. Please try again.');
-                } finally {
-                    if (loadingInterval) clearInterval(loadingInterval);
-                    loadingInterval = null;
-                    document.getElementById('loading').style.display = 'none';
+                    try {
+                        const response = await fetch('/process', { method: 'POST', body: formData });
+                        const data = await response.json();
+                        displayResult(data);
+                    } catch (err) {
+                        document.getElementById('result-container').innerHTML = '<div class="warning-box">Error processing document. Please try again.</div>';
+                        document.getElementById('result-container').style.display = 'block';
+                    } finally {
+                        document.getElementById('loading').style.display = 'none';
+                    }
                 }
-            }
 
-            function displayResult(data) {
-                console.log(JSON.stringify(data, null, 2));
-                const container = document.getElementById('result-container');
-                container.style.display = 'block';
+                function displayResult(data) {
+                    const container = document.getElementById('result-container');
+                    container.style.display = 'block';
 
-                const docType = data.doc_type || 'Unknown Document';
-                const isDuplicate = data.is_duplicate;
+                    const docType = data.doc_type || 'Unknown Document';
+                    const isDuplicate = data.is_duplicate;
 
-                function buildTable(obj, title) {
-                    if (!obj || typeof obj !== 'object' || Object.keys(obj).length === 0) return '';
-
-                    const headers = [];
-                    const values = [];
-
-                    for (const [key, value] of Object.entries(obj)) {
-                        if (value === null || value === undefined || value === '') continue;
-                        const label = key.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
-                        const displayValue = typeof value === 'object' ? JSON.stringify(value) : String(value);
-                        
-                        headers.push(label);
-                        values.push(displayValue.replace(/</g, '&lt;').replace(/>/g, '&gt;'));
+                    function buildTable(obj, title) {
+                        if (!obj || typeof obj !== 'object' || Object.keys(obj).length === 0) return '';
+                        const headers = [], values = [];
+                        for (const [key, value] of Object.entries(obj)) {
+                            if (value === null || value === undefined || value === '') continue;
+                            headers.push(key.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()));
+                            const v = typeof value === 'object' ? JSON.stringify(value) : String(value);
+                            values.push(v.replace(/</g, '&lt;').replace(/>/g, '&gt;'));
+                        }
+                        if (!headers.length) return '';
+                        return `<div class="section"><h3>${title}</h3><table style="width:auto;">
+                            <thead><tr>${headers.map(h => `<th style="white-space:nowrap;">${h}</th>`).join('')}</tr></thead>
+                            <tbody><tr>${values.map(v => `<td style="white-space:nowrap;">${v}</td>`).join('')}</tr></tbody>
+                        </table></div>`;
                     }
 
-                    if (headers.length === 0) return '';
-
-                    const headerRow = headers.map(h => `<th style="white-space: nowrap; max-width: none;">${h}</th>`).join('');
-                    const valueRow = values.map(v => `<td style="white-space: nowrap; max-width: none;">${v}</td>`).join('');
-
-                    return `
-                        <div class="section">
-                            <h3>${title}</h3>
-                            <table style="width: auto;">
-                                <thead><tr>${headerRow}</tr></thead>
-                                <tbody><tr>${valueRow}</tr></tbody>
-                            </table>
-                        </div>`;
-                }
-
-                function buildLineItems(items) {
-                    if (!items || items.length === 0) return '';
-
-                    let headers = [...new Set(items.flatMap(item => Object.keys(item)))];
-
-                    // Filter out columns where all rows are undefined, null, or empty strings
-                    headers = headers.filter(h => items.some(item => item[h] !== undefined && item[h] !== null && item[h] !== ''));
-
-                    if (headers.length === 0) return '';
-
-                    // compute max token length per column (longest whitespace-separated word)
-                    const maxLens = headers.map(h => h.length);
-
-                    const rows = items.map(item => {
-                        return headers.map((h, idx) => {
-                            const v = item[h] === undefined || item[h] === null ? 'N/A' : String(item[h]);
-                            const tokens = v.split(/\s+/).filter(Boolean);
-                            const longestToken = tokens.reduce((m, t) => Math.max(m, t.length), 0);
-                            maxLens[idx] = Math.max(maxLens[idx], longestToken);
+                    function buildLineItems(items) {
+                        if (!items || !items.length) return '';
+                        let headers = [...new Set(items.flatMap(i => Object.keys(i)))];
+                        headers = headers.filter(h => items.some(i => i[h] !== undefined && i[h] !== null && i[h] !== ''));
+                        if (!headers.length) return '';
+                        const maxLens = headers.map(h => h.length);
+                        const rows = items.map(item => headers.map((h, idx) => {
+                            const v = item[h] == null ? 'N/A' : String(item[h]);
+                            maxLens[idx] = Math.max(maxLens[idx], v.split(/\s+/).reduce((m, t) => Math.max(m, t.length), 0));
                             return v.replace(/</g, '&lt;').replace(/>/g, '&gt;');
-                        });
-                    });
+                        }));
+                        const colWidths = maxLens.map(l => Math.min(Math.max(l, 8), 30));
+                        return `<div class="section"><h3>Line Items</h3>
+                            <table style="table-layout:fixed;width:auto;">
+                                <colgroup>${colWidths.map(w => `<col style="width:${w}ch">`).join('')}</colgroup>
+                                <thead><tr>${headers.map(h => `<th>${h.replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase())}</th>`).join('')}</tr></thead>
+                                <tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody>
+                            </table></div>`;
+                    }
 
-                    // compute widths in ch, cap at 30ch and provide minimum 8ch
-                    const colWidths = maxLens.map(l => Math.min(Math.max(l, 8), 30));
-
-                    const headerRow = headers.map(h => `<th>${h.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())}</th>`).join('');
-
-                    const bodyRows = rows.map(row => `<tr>${row.map(cell => `<td>${cell}</td>`).join('')}</tr>`).join('');
-
-                    const colgroup = colWidths.map(w => `<col style="width: ${w}ch">`).join('');
-
-                    return `
-                        <div class="section">
-                            <h3>Line Items</h3>
-                            <table style="table-layout: fixed; width: auto;">
-                                <colgroup>${colgroup}</colgroup>
-                                <thead><tr>${headerRow}</tr></thead>
-                                <tbody>${bodyRows}</tbody>
-                            </table>
-                        </div>`;
-                }
-
-                const { line_items, raw, is_duplicate, ...topLevel } = data;
-
-                let cardHTML = `
-                    <div class="card">
+                    const { line_items, raw, is_duplicate, ...topLevel } = data;
+                    let html = `<div class="card">
                         <div class="card-header">
                             <span class="badge">${docType}</span>
                             ${isDuplicate ? '<span class="badge duplicate">Duplicate</span>' : ''}
                         </div>
                         ${buildTable(topLevel, 'Document Details')}
                     </div>`;
-
-                if (line_items && line_items.length > 0) {
-                    cardHTML += `
-                    <div class="card">
-                        ${buildLineItems(line_items)}
-                    </div>`;
+                    if (line_items && line_items.length) {
+                        html += `<div class="card">${buildLineItems(line_items)}</div>`;
+                    }
+                    container.innerHTML = html;
                 }
 
-                container.innerHTML = cardHTML;
-            }
+                // ── Veryfi Lens Camera SDK ───────────────────────────────
+                function dataURItoBlob(dataURI) {
+                    const byteString = atob(dataURI.split(',')[1]);
+                    const mimeString = dataURI.split(',')[0].split(':')[1].split(';')[0];
+                    const ab = new ArrayBuffer(byteString.length);
+                    const ia = new Uint8Array(ab);
+                    for (let i = 0; i < byteString.length; i++) {
+                        ia[i] = byteString.charCodeAt(i);
+                    }
+                    return new Blob([ab], { type: mimeString });
+                }
+
+                function initializeCamera() {
+                    const cameraBtn = document.getElementById('camera-btn');
+                    const veryfiCameraEl = document.getElementById('veryfi-camera');
+                    cameraBtn.addEventListener('click', () => {
+                        const clientId = '{{ client_id }}';
+                        if (!clientId) {
+                            alert('Camera functionality is not available: Veryfi Client ID is not configured.');
+                            return;
+                        }
+                        try {
+                            const veryfiLens = new VeryfiLens();
+                            veryfiLens.on('data', (data) => {
+                                const base64Image = data.base64;
+                                const blob = dataURItoBlob(base64Image);
+                                const file = new File([blob], `capture-${Date.now()}.jpg`, { type: 'image/jpeg' });
+                                handleFile(file);
+                                veryfiLens.destroy();
+                                veryfiCameraEl.style.display = 'none';
+                            });
+                            veryfiLens.on('close', () => {
+                                veryfiCameraEl.style.display = 'none';
+                                veryfiLens.destroy();
+                            });
+                            veryfiCameraEl.style.display = 'block';
+                            veryfiLens.init(clientId, '#veryfi-camera');
+                        } catch (error) {
+                            console.error('Failed to initialize Veryfi Lens:', error);
+                            alert('An error occurred while trying to start the camera. Please check the console for details.');
+                        }
+                    });
+                }
+
+                // This robust pattern ensures the camera is initialized whether the SDK loads before or after the DOM content.
+                if (window.VeryfiLens) {
+                    initializeCamera();
+                } else {
+                    document.addEventListener('VeryfiLens.ready', initializeCamera);
+                }
+            })();
         </script>
     </body>
 </html>

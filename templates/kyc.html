@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>KYC Check Demo</title>
+        <link rel="icon" href="{{ url_for('static', filename='Vee_Magician.png') }}" type="image/png">
+        <script src="https://unpkg.com/@veryfi/lens-v3@latest/dist/veryfi-lens.js"></script>
+        <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    </head>
+    <body>
+        <div class="container">
+            <div class="header-container">
+                <a href="https://www.veryfi.com/" target="_blank" rel="noopener noreferrer">
+                    <img src="{{ url_for('static', filename='Veryfi_logo.svg') }}" alt="Veryfi Logo" class="logo">
+                </a>
+                <h1>KYC Check Demo</h1>
+            </div>
+
+            <!-- Step progress bar -->
+            <div class="kyc-steps">
+                <div class="kyc-step active" id="step-indicator-0">
+                    <div class="kyc-step-circle">1</div>
+                    <div class="kyc-step-label">Driver's License</div>
+                </div>
+                <div class="kyc-step-line"></div>
+                <div class="kyc-step" id="step-indicator-1">
+                    <div class="kyc-step-circle">2</div>
+                    <div class="kyc-step-label">Utility Bill</div>
+                </div>
+                <div class="kyc-step-line"></div>
+                <div class="kyc-step" id="step-indicator-2">
+                    <div class="kyc-step-circle">3</div>
+                    <div class="kyc-step-label">Bank Statement</div>
+                </div>
+            </div>
+
+            <div class="main-wrapper">
+                <div class="left-panel">
+                    <img src="{{ url_for('static', filename='Vee_Magician.png') }}" alt="Vee Magician" class="mascot">
+                    <button onclick="window.location.href='/'" style="margin-top:16px;">&larr; Back to Home</button>
+                </div>
+
+                <div class="capture-section">
+                    <h3 id="step-title" style="color:#1E3A8A; font-size:18px; margin-bottom:6px;">Step 1: Upload Driver's License</h3>
+                    <p id="step-subtitle" style="color:#666; font-size:14px; margin-bottom:18px;">Upload a government-issued driver's license for identity verification.</p>
+
+                    <div class="drop-zone" id="drop-zone">
+                        <div class="drop-zone-icon">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                                <polyline points="16 16 12 12 8 16"></polyline>
+                                <line x1="12" y1="12" x2="12" y2="21"></line>
+                                <path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"></path>
+                            </svg>
+                        </div>
+                        <p class="drop-zone-text">Drag &amp; drop or <span class="drop-zone-link">click to upload</span></p>
+                        <p class="drop-zone-hint" id="drop-hint">Supports JPG, PNG, PDF</p>
+                        <input type="file" id="file-upload" accept="image/*,application/pdf" style="display:none;">
+                    </div>
+
+                    <button id="camera-btn" class="camera-btn" style="display:none;">Use Camera</button>
+
+                    <div class="doc-preview" id="doc-preview" style="display:none;">
+                        <img id="preview-img" class="doc-thumb" style="display:none;" alt="Preview">
+                        <div id="preview-pdf" class="doc-thumb-pdf" style="display:none;">📄</div>
+                        <div class="doc-thumb-info">
+                            <div class="doc-thumb-name" id="preview-name"></div>
+                            <div class="doc-thumb-ready">Ready to process</div>
+                        </div>
+                    </div>
+
+                    <div id="continue-btn-wrapper" style="display:none; margin-top:16px;">
+                        <button id="continue-btn" onclick="advanceStep()" style="background:#1E3A8A; width:100%;">
+                            Continue to Step 2 &rarr;
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Right panel: KYC fraud scores (hidden — re-enable by removing display:none
+                     and setting FRAUD_DETECTION_ENABLED = True in app.py) -->
+                <div class="kyc-status-panel" id="kyc-status-panel">
+                    <h3 style="color:#1E3A8A; margin-bottom:16px; font-size:16px;">Verification Status</h3>
+                    <div style="margin-bottom: 20px; border-bottom: 1px solid #D1E3E3; padding-bottom: 16px;">
+                        <h4 style="color:#1E3A8A; font-size: 14px; margin-bottom: 8px;">Advanced Fraud Detection</h4>
+                        <p style="font-size: 13px; color: #666; line-height: 1.4;">
+                            Veryfi automatically scans for signs of fraud, including AI-generated images, manipulated text and photos, inconsistent data, and suspicious submission patterns.
+                        </p>
+                    </div>
+                    <div class="kyc-score-item">
+                        <div class="kyc-score-step-label">Step 1 — Driver's License</div>
+                        <div class="kyc-score-box pending" id="score-box-0">
+                            <div class="kyc-score-pct">—</div>
+                            <div class="kyc-score-status">Awaiting upload</div>
+                        </div>
+                    </div>
+                    <div class="kyc-score-item">
+                        <div class="kyc-score-step-label">Step 2 — Utility Bill</div>
+                        <div class="kyc-score-box pending" id="score-box-1">
+                            <div class="kyc-score-pct">—</div>
+                            <div class="kyc-score-status">Awaiting upload</div>
+                        </div>
+                    </div>
+                    <div class="kyc-score-item">
+                        <div class="kyc-score-step-label">Step 3 — Bank Statement</div>
+                        <div class="kyc-score-box pending" id="score-box-2">
+                            <div class="kyc-score-pct">—</div>
+                            <div class="kyc-score-status">Awaiting upload</div>
+                        </div>
+                    </div>
+                    <div id="kyc-verification-result" style="display:none; margin-top:16px;"></div>
+                </div>
+            </div>
+
+            <!-- Verification result modal -->
+            <div id="kyc-modal-overlay" style="display:none;" onclick="closeKycModal(event)">
+                <div class="kyc-modal" id="kyc-modal">
+                    <div id="kyc-modal-icon" class="kyc-modal-icon"></div>
+                    <h2 id="kyc-modal-title" class="kyc-modal-title"></h2>
+                    <p id="kyc-modal-body" class="kyc-modal-body"></p>
+                    <div id="kyc-modal-details" class="kyc-modal-details"></div>
+                    <button id="kyc-modal-close" onclick="closeKycModal()">Close</button>
+                </div>
+            </div>
+
+            <div id="loading" style="display:none;">
+                <div class="spinner"></div>
+                <p id="loading-text">Processing document...</p>
+            </div>
+
+            <!-- Result tabs -->
+            <div id="result-tabs" style="display:none;">
+                <div class="tab-bar">
+                    <button class="tab-btn active" id="tab-results" onclick="switchTab('results')">Results</button>
+                    <button class="tab-btn" id="tab-json" onclick="switchTab('json')">Raw JSON</button>
+                </div>
+            </div>
+            <div id="result-container" style="display:none;"></div>
+            <div id="json-container" style="display:none;">
+                <pre id="json-output" class="json-output"></pre>
+            </div>
+            <div id="veryfi-camera" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 9999; display: none;"></div>
+        </div>
+
+        <script>
+            (function() {
+            const STEPS = [
+                {
+                    title: "Step 1: Upload Driver's License",
+                    subtitle: "Upload a government-issued driver's license for identity verification.",
+                    endpoint: "/process-id",
+                    continueLabel: "Continue to Step 2 \u2192",
+                    fields: [
+                        { key: 'full_name', label: 'Full Name' }, { key: 'first_name', label: 'First Name' },
+                        { key: 'last_name', label: 'Last Name' }, { key: 'date_of_birth', label: 'Date of Birth' },
+                        { key: 'license_number', label: 'License Number' }, { key: 'document_id', label: 'Document ID' },
+                        { key: 'address', label: 'Address' }, { key: 'city', label: 'City' },
+                        { key: 'state', label: 'State' }, { key: 'zip_code', label: 'ZIP Code' },
+                        { key: 'expiration_date', label: 'Expiry Date' }, { key: 'issue_date', label: 'Issue Date' },
+                    ],
+                },
+                {
+                    title: "Step 2: Upload Utility Bill",
+                    subtitle: "Upload a recent utility bill (electricity, gas, water, internet).",
+                    endpoint: "/process-utility",
+                    continueLabel: "Continue to Step 3 \u2192",
+                    fields: [
+                        { key: 'vendor', label: 'Utility Provider' }, { key: 'kyc_name', label: 'Account Holder' },
+                        { key: 'kyc_address', label: 'Service Address' }, { key: 'date', label: 'Bill Date' },
+                        { key: 'due_date', label: 'Due Date' }, { key: 'total', label: 'Amount Due' },
+                        { key: 'account_number', label: 'Account Number' },
+                    ],
+                },
+                {
+                    title: "Step 3: Upload Bank Statement",
+                    subtitle: "Upload a recent bank statement (last 3 months).",
+                    endpoint: "/process-bank-kyc",
+                    continueLabel: null,
+                    fields: [
+                        { key: 'kyc_name', label: 'Account Holder' }, { key: 'kyc_address', label: 'Address' },
+                        { key: 'bank_name', label: 'Bank' }, { key: 'account_number', label: 'Account Number' },
+                        { key: 'date', label: 'Statement Date' }, { key: 'opening_balance', label: 'Opening Balance' },
+                        { key: 'closing_balance', label: 'Closing Balance' },
+                    ],
+                },
+            ];
+
+            let currentStep = 0;
+            let stepData = [null, null, null];
+            let rawJsonPerStep = [null, null, null];
+
+            // ── Drop zone setup ──────────────────────────────────────
+            const zone = document.getElementById('drop-zone');
+            const input = document.getElementById('file-upload');
+
+            zone.addEventListener('click', () => input.click());
+            zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag-over'); });
+            zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+            zone.addEventListener('drop', e => {
+                e.preventDefault();
+                zone.classList.remove('drag-over');
+                const file = e.dataTransfer.files[0];
+                if (file) handleFile(file);
+            });
+            input.addEventListener('change', () => {
+                const file = input.files[0];
+                if (file) { input.value = ''; handleFile(file); }
+            });
+
+            function handleFile(file) {
+                showThumbnail(file);
+                processDocumentBlob(file, file.name);
+            }
+
+            function showThumbnail(file) {
+                document.getElementById('preview-name').textContent = file.name;
+                document.getElementById('doc-preview').style.display = 'flex';
+                const img = document.getElementById('preview-img');
+                const pdf = document.getElementById('preview-pdf');
+                if (file.type.startsWith('image/')) {
+                    const reader = new FileReader();
+                    reader.onload = e => { img.src = e.target.result; img.style.display = 'block'; pdf.style.display = 'none'; };
+                    reader.readAsDataURL(file);
+                } else {
+                    img.style.display = 'none';
+                    pdf.style.display = 'flex';
+                }
+            }
+
+            function resetDropZone() {
+                document.getElementById('doc-preview').style.display = 'none';
+                document.getElementById('preview-img').style.display = 'none';
+                document.getElementById('preview-img').src = '';
+                document.getElementById('preview-pdf').style.display = 'none';
+                document.getElementById('preview-name').textContent = '';
+            }
+
+            // ── Step navigation ──────────────────────────────────────
+            function advanceStep() {
+                document.getElementById(`step-indicator-${currentStep}`).classList.remove('active');
+                document.getElementById(`step-indicator-${currentStep}`).classList.add('complete');
+                currentStep++;
+                if (currentStep >= STEPS.length) return;
+                document.getElementById(`step-indicator-${currentStep}`).classList.add('active');
+
+                const step = STEPS[currentStep];
+                document.getElementById('step-title').textContent = step.title;
+                document.getElementById('step-subtitle').textContent = step.subtitle;
+                document.getElementById('continue-btn-wrapper').style.display = 'none';
+                resetDropZone();
+            }
+
+            // ── Fraud score boxes ────────────────────────────────────
+            function updateFraudScoreBox(stepIndex, fraud) {
+                const box = document.getElementById(`score-box-${stepIndex}`);
+                const color = fraud.color || 'green';
+                const score = fraud.score != null ? Math.round(fraud.score * 100) : null;
+                const colorClass = { green: 'kyc-score-green', yellow: 'kyc-score-yellow', red: 'kyc-score-red' }[color] || 'kyc-score-green';
+                const label = { green: 'Legitimate', yellow: 'Review Needed', red: 'Fraud Detected' }[color] || 'Unknown';
+                box.className = `kyc-score-box ${colorClass}`;
+                box.innerHTML = `<div class="kyc-score-pct">${score !== null ? score + '%' : '—'}</div>
+                    <div class="kyc-score-status">${label}</div>
+                    ${fraud.types && fraud.types.length ? `<div class="kyc-score-types">${fraud.types.join(', ')}</div>` : ''}`;
+            }
+
+            // ── Tabs ─────────────────────────────────────────────────
+            function switchTab(tab) {
+                const isResults = tab === 'results';
+                document.getElementById('result-container').style.display = isResults ? 'flex' : 'none';
+                document.getElementById('json-container').style.display = isResults ? 'none' : 'block';
+                document.getElementById('tab-results').classList.toggle('active', isResults);
+                document.getElementById('tab-json').classList.toggle('active', !isResults);
+            }
+
+            // ── Verification modal ───────────────────────────────────
+            function closeKycModal(event) {
+                if (event && event.target !== document.getElementById('kyc-modal-overlay')) return;
+                document.getElementById('kyc-modal-overlay').style.display = 'none';
+            }
+
+            function tokenize(str) {
+                if (!str) return [];
+                return str.toLowerCase().replace(/[^a-z0-9\s]/g, '').split(/\s+/).filter(t => t.length > 1);
+            }
+
+            function tokensMatch(a, b) {
+                const ta = tokenize(a), tb = tokenize(b);
+                if (!ta.length || !tb.length) return false;
+                const overlap = ta.filter(t => tb.includes(t));
+                return overlap.length >= Math.min(2, ta.length, tb.length);
+            }
+
+            function runVerification() {
+                const names = stepData.map(d => d ? d.kyc_name || '' : '');
+                const addrs = stepData.map(d => d ? d.kyc_address || '' : '');
+                const nameMatch = tokensMatch(names[0], names[1]) && tokensMatch(names[0], names[2]);
+                const addrMatch = tokensMatch(addrs[0], addrs[1]) || tokensMatch(addrs[0], addrs[2]);
+                const allMatch = nameMatch && addrMatch;
+                const nameOnly = nameMatch && !addrMatch;
+
+                const stepLabels = ["Driver's License", "Utility Bill", "Bank Statement"];
+                const detailRows = names.map((name, i) =>
+                    `<div class="kyc-modal-detail-row">
+                        <span class="kyc-modal-detail-label">${stepLabels[i]}</span>
+                        <span class="kyc-modal-detail-value">${name || '<em>No name extracted</em>'}</span>
+                    </div>`
+                ).join('');
+
+                const modal = document.getElementById('kyc-modal');
+                if (allMatch) {
+                    modal.className = 'kyc-modal kyc-modal-success';
+                    document.getElementById('kyc-modal-icon').textContent = '✓';
+                    document.getElementById('kyc-modal-title').textContent = 'Identity Verified';
+                    document.getElementById('kyc-modal-body').textContent = 'Name and address match across all three documents.';
+                } else if (nameOnly) {
+                    modal.className = 'kyc-modal kyc-modal-partial';
+                    document.getElementById('kyc-modal-icon').textContent = '△';
+                    document.getElementById('kyc-modal-title').textContent = 'Partial Match';
+                    document.getElementById('kyc-modal-body').textContent = 'Names match but addresses differ — manual review recommended.';
+                } else {
+                    modal.className = 'kyc-modal kyc-modal-fail';
+                    document.getElementById('kyc-modal-icon').textContent = '✕';
+                    document.getElementById('kyc-modal-title').textContent = 'Mismatch Detected';
+                    document.getElementById('kyc-modal-body').textContent = 'Document information does not match — verification failed.';
+                }
+                document.getElementById('kyc-modal-details').innerHTML = detailRows;
+                document.getElementById('kyc-modal-overlay').style.display = 'flex';
+            }
+
+            // ── Build result card ────────────────────────────────────
+            function buildResultCard(data, stepIndex, thumbSrc) {
+                const step = STEPS[stepIndex];
+                const stepLabels = ["Driver's License", "Utility Bill", "Bank Statement"];
+                const fraud = data.fraud || {};
+                const fc = fraud.color || 'green';
+                const fs = fraud.score != null ? Math.round(fraud.score * 100) + '%' : '';
+                const fcClass = { green: 'fraud-badge-green', yellow: 'fraud-badge-yellow', red: 'fraud-badge-red' }[fc] || 'fraud-badge-green';
+                const fcLabel = { green: 'Legitimate', yellow: 'Review', red: 'Fraud' }[fc] || '';
+
+                const thumbHtml = thumbSrc
+                    ? `<img src="${thumbSrc}" class="doc-thumb" style="width:40px;height:40px;margin-right:8px;" alt="doc">`
+                    : `<div class="doc-thumb-pdf" style="width:40px;height:40px;font-size:20px;margin-right:8px;">📄</div>`;
+
+                let html = `<div class="card" style="min-width:280px;">
+                    <div class="card-header" style="align-items:center;">
+                        ${thumbHtml}
+                        <span class="badge identity">${stepLabels[stepIndex]}</span>
+                        <span class="badge ${fcClass}" style="margin-left:auto;">${fcLabel} ${fs}</span>
+                    </div>
+                    <div class="card-body">`;
+
+                let found = false;
+                for (const { key, label } of step.fields) {
+                    const val = data[key];
+                    if (val != null && val !== '') {
+                        found = true;
+                        html += `<div class="field"><span class="label">${label}</span><span class="value">${val}</span></div>`;
+                    }
+                }
+                if (!found) html += `<p style="color:#999;font-size:13px;">No fields extracted for this document.</p>`;
+                html += '</div></div>';
+                return html;
+            }
+
+            // ── Main processing ──────────────────────────────────────
+            const stepThumbs = [null, null, null];
+
+            async function processDocumentBlob(blob, filename) {
+                const step = STEPS[currentStep];
+                const formData = new FormData();
+                formData.append('file', blob, filename);
+
+                document.getElementById('loading').style.display = 'block';
+                document.getElementById('continue-btn-wrapper').style.display = 'none';
+
+                // Read thumbnail for result card
+                const thumbUrl = await new Promise(resolve => {
+                    if (blob.type.startsWith('image/')) {
+                        const reader = new FileReader();
+                        reader.onload = e => resolve(e.target.result);
+                        reader.readAsDataURL(blob);
+                    } else {
+                        resolve(null);
+                    }
+                });
+                stepThumbs[currentStep] = thumbUrl;
+
+                try {
+                    const response = await fetch(step.endpoint, { method: 'POST', body: formData });
+                    if (!response.ok) throw new Error('Failed to process document');
+                    const data = await response.json();
+
+                    stepData[currentStep] = data;
+                    rawJsonPerStep[currentStep] = data.raw || data;
+
+                    updateFraudScoreBox(currentStep, data.fraud || {});
+
+                    // Rebuild all result cards
+                    let cardsHtml = '<div style="display:flex;flex-wrap:wrap;gap:20px;justify-content:center;">';
+                    let combinedRaw = {};
+                    for (let i = 0; i <= currentStep; i++) {
+                        if (stepData[i]) {
+                            cardsHtml += buildResultCard(stepData[i], i, stepThumbs[i]);
+                            combinedRaw[`step_${i + 1}`] = rawJsonPerStep[i];
+                        }
+                    }
+                    cardsHtml += '</div>';
+
+                    document.getElementById('result-container').innerHTML = cardsHtml;
+                    document.getElementById('result-container').style.display = 'flex';
+                    document.getElementById('result-container').style.flexDirection = 'column';
+                    document.getElementById('result-container').style.alignItems = 'center';
+                    document.getElementById('json-output').textContent = JSON.stringify(combinedRaw, null, 2);
+                    document.getElementById('result-tabs').style.display = 'block';
+                    switchTab('results');
+
+                    if (currentStep < STEPS.length - 1) {
+                        const btn = document.getElementById('continue-btn');
+                        btn.textContent = step.continueLabel;
+                        document.getElementById('continue-btn-wrapper').style.display = 'block';
+                    } else {
+                        document.getElementById(`step-indicator-${currentStep}`).classList.remove('active');
+                        document.getElementById(`step-indicator-${currentStep}`).classList.add('complete');
+                        runVerification();
+                    }
+
+                } catch (error) {
+                    console.error(error);
+                    document.getElementById('result-container').innerHTML = '<div class="warning-box">Error processing document. Please try again.</div>';
+                    document.getElementById('result-container').style.display = 'block';
+                } finally {
+                    document.getElementById('loading').style.display = 'none';
+                }
+            }
+
+            // Expose functions to the global scope for inline event handlers
+            window.advanceStep = advanceStep;
+            window.switchTab = switchTab;
+            window.closeKycModal = closeKycModal;
+
+            // ── Veryfi Lens Camera SDK ───────────────────────────────
+            function dataURItoBlob(dataURI) {
+                const byteString = atob(dataURI.split(',')[1]);
+                const mimeString = dataURI.split(',')[0].split(':')[1].split(';')[0];
+                const ab = new ArrayBuffer(byteString.length);
+                const ia = new Uint8Array(ab);
+                for (let i = 0; i < byteString.length; i++) {
+                    ia[i] = byteString.charCodeAt(i);
+                }
+                return new Blob([ab], { type: mimeString });
+            }
+
+            function initializeCamera() {
+                const cameraBtn = document.getElementById('camera-btn');
+                const veryfiCameraEl = document.getElementById('veryfi-camera');
+                cameraBtn.addEventListener('click', () => {
+                    const clientId = '{{ client_id }}';
+                    if (!clientId) {
+                        alert('Camera functionality is not available: Veryfi Client ID is not configured.');
+                        return;
+                    }
+                    try {
+                        const veryfiLens = new VeryfiLens();
+                        veryfiLens.on('data', (data) => {
+                            const base64Image = data.base64;
+                            const blob = dataURItoBlob(base64Image);
+                            const file = new File([blob], `capture-${Date.now()}.jpg`, { type: 'image/jpeg' });
+                            handleFile(file);
+                            veryfiLens.destroy();
+                            veryfiCameraEl.style.display = 'none';
+                        });
+                        veryfiLens.on('close', () => {
+                            veryfiCameraEl.style.display = 'none';
+                            veryfiLens.destroy();
+                        });
+                        veryfiCameraEl.style.display = 'block';
+                        veryfiLens.init(clientId, '#veryfi-camera');
+                    } catch (error) {
+                        console.error('Failed to initialize Veryfi Lens:', error);
+                        alert('An error occurred while trying to start the camera. Please check the console for details.');
+                    }
+                });
+            }
+
+            // This robust pattern ensures the camera is initialized whether the SDK loads before or after the DOM content.
+            if (window.VeryfiLens) {
+                initializeCamera();
+            } else {
+                document.addEventListener('VeryfiLens.ready', initializeCamera);
+            }
+            })();
+        </script>
+    </body>
+</html>

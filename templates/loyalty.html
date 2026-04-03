@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Customer Loyalty Demo</title>
+        <link rel="icon" href="{{ url_for('static', filename='Vee_Magician.png') }}" type="image/png">
+        <script src="https://unpkg.com/@veryfi/lens-v3@latest/dist/veryfi-lens.js"></script>
+        <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    </head>
+    <body>
+        <div class="container">
+            <div class="header-container">
+                <a href="https://www.veryfi.com/" target="_blank" rel="noopener noreferrer">
+                    <img src="{{ url_for('static', filename='Veryfi_logo.svg') }}" alt="Veryfi Logo" class="logo">
+                </a>
+                <h1>Customer Loyalty Demo</h1>
+            </div>
+
+            <div class="main-wrapper">
+                <div class="left-panel">
+                    <img src="{{ url_for('static', filename='Vee_Magician.png') }}" alt="Vee Magician" class="mascot">
+                    <button onclick="window.location.href='/'" style="margin-top:16px;">&larr; Back to Home</button>
+                </div>
+
+                <div class="capture-section">
+                    <div class="drop-zone" id="drop-zone">
+                        <div class="drop-zone-icon">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                                <polyline points="16 16 12 12 8 16"></polyline>
+                                <line x1="12" y1="12" x2="12" y2="21"></line>
+                                <path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"></path>
+                            </svg>
+                        </div>
+                        <p class="drop-zone-text">Drag &amp; drop or <span class="drop-zone-link">click to upload</span></p>
+                        <p class="drop-zone-hint">Upload a Safeway receipt — JPG, PNG, or PDF</p>
+                        <input type="file" id="file-upload" accept="image/*,application/pdf" style="display:none;">
+                    </div>
+
+                    <button id="camera-btn" class="camera-btn" style="display:none;">Use Camera</button>
+
+                    <div class="doc-preview" id="doc-preview" style="display:none;">
+                        <img id="preview-img" class="doc-thumb" style="display:none;" alt="Preview">
+                        <div id="preview-pdf" class="doc-thumb-pdf" style="display:none;">📄</div>
+                        <div class="doc-thumb-info">
+                            <div class="doc-thumb-name" id="preview-name"></div>
+                            <div class="doc-thumb-ready">Ready to process</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="info-panel">
+                    <h3>Safeway Rewards Program</h3>
+                    <p>Upload a Safeway receipt to extract purchase data, identify line items, and calculate loyalty points.</p>
+
+                    <div id="loyalty-fraud-panel" style="margin-top:20px;">
+                        <h3 style="margin-bottom:10px;">Fraud Detection</h3>
+                        <div id="loyalty-fraud-score-box" class="kyc-score-box pending">
+                            <div class="kyc-score-pct" id="loyalty-fraud-pct">—</div>
+                            <div class="kyc-score-status" id="loyalty-fraud-status">Awaiting upload</div>
+                            <div class="kyc-score-types" id="loyalty-fraud-types" style="display:none;"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="loading" style="display:none;">
+                <div class="spinner"></div>
+                <p id="loading-text">Processing document...</p>
+            </div>
+
+            <!-- Fraud Review Panel -->
+            <div id="fraud-review" style="display:none;">
+                <div class="fraud-review-card">
+                    <div class="fraud-review-header">
+                        <span id="fraud-badge" class="badge fraud-badge-red">FRAUD REVIEW REQUIRED</span>
+                        <span id="fraud-types-display" style="font-size:13px; color:#991B1B; margin-left:12px;"></span>
+                    </div>
+                    <div class="fraud-review-body">
+                        <div class="fraud-image-col">
+                            <p style="font-size:12px; color:#666; margin-bottom:8px;">Submitted Document</p>
+                            <img id="fraud-preview-img" src="" alt="Document Preview" class="fraud-preview-img">
+                        </div>
+                        <div class="fraud-fields-col">
+                            <p style="font-size:13px; font-weight:600; color:#1E3A8A; margin-bottom:12px;">Review Extracted Fields</p>
+                            <div id="fraud-fields-form"></div>
+                            <div style="margin-top:16px; display:flex; gap:12px;">
+                                <button class="btn-approve" onclick="approveFraudReview()">Approve</button>
+                                <button class="btn-reject" onclick="rejectFraudReview()">Reject</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Result tabs -->
+            <div id="result-tabs" style="display:none;">
+                <div class="tab-bar">
+                    <button class="tab-btn active" id="tab-results" onclick="switchTab('results')">Results</button>
+                    <button class="tab-btn" id="tab-json" onclick="switchTab('json')">Raw JSON</button>
+                </div>
+            </div>
+
+            <div id="result-container" style="display:none;"></div>
+            <div id="json-container" style="display:none;">
+                <pre id="json-output" class="json-output"></pre>
+            </div>
+            <div id="veryfi-camera" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 9999; display: none;"></div>
+        </div>
+
+        <script>
+            (function() {
+            let capturedImageUrl = null;
+
+            // ── Drop zone setup ──────────────────────────────────────
+            const zone = document.getElementById('drop-zone');
+            const input = document.getElementById('file-upload');
+
+            zone.addEventListener('click', () => input.click());
+            zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag-over'); });
+            zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+            zone.addEventListener('drop', e => {
+                e.preventDefault();
+                zone.classList.remove('drag-over');
+                const file = e.dataTransfer.files[0];
+                if (file) handleFile(file);
+            });
+            input.addEventListener('change', () => {
+                const file = input.files[0];
+                if (file) { input.value = ''; handleFile(file); }
+            });
+
+            function handleFile(file) {
+                capturedImageUrl = URL.createObjectURL(file);
+                showThumbnail(file);
+                processDocumentBlob(file, file.name);
+            }
+
+            function showThumbnail(file) {
+                document.getElementById('preview-name').textContent = file.name;
+                document.getElementById('doc-preview').style.display = 'flex';
+                const img = document.getElementById('preview-img');
+                const pdf = document.getElementById('preview-pdf');
+                if (file.type.startsWith('image/')) {
+                    const reader = new FileReader();
+                    reader.onload = e => { img.src = e.target.result; img.style.display = 'block'; pdf.style.display = 'none'; };
+                    reader.readAsDataURL(file);
+                } else {
+                    img.style.display = 'none';
+                    pdf.style.display = 'flex';
+                }
+            }
+
+            // ── Tabs ─────────────────────────────────────────────────
+            function switchTab(tab) {
+                const isResults = tab === 'results';
+                document.getElementById('result-container').style.display = isResults ? 'flex' : 'none';
+                document.getElementById('json-container').style.display = isResults ? 'none' : 'block';
+                document.getElementById('tab-results').classList.toggle('active', isResults);
+                document.getElementById('tab-json').classList.toggle('active', !isResults);
+            }
+
+            // ── Fraud (disabled) ─────────────────────────────────────
+            function updateLoyaltyFraudBox(fraud) {
+                const color = fraud.color || 'green';
+                const score = fraud.score !== null && fraud.score !== undefined ? Math.round(fraud.score * 100) : null;
+                const colorClass = { green: 'kyc-score-green', yellow: 'kyc-score-yellow', red: 'kyc-score-red' }[color] || 'kyc-score-green';
+                const label = { green: 'Legitimate', yellow: 'Review Needed', red: 'Fraud Detected' }[color] || 'Unknown';
+                const types = (fraud.types || []).join(', ') || fraud.decision || '';
+                document.getElementById('loyalty-fraud-score-box').className = `kyc-score-box ${colorClass}`;
+                document.getElementById('loyalty-fraud-pct').textContent = score !== null ? `${score}%` : '—';
+                document.getElementById('loyalty-fraud-status').textContent = label;
+                const typesEl = document.getElementById('loyalty-fraud-types');
+                typesEl.textContent = types;
+                typesEl.style.display = types ? 'block' : 'none';
+            }
+
+            function showFraudReview(data) {
+                const fraud = data.fraud || {};
+                const color = fraud.color || 'yellow';
+                const types = fraud.types || [];
+                const score = fraud.score !== null && fraud.score !== undefined ? (fraud.score * 100).toFixed(0) : '?';
+                const badge = document.getElementById('fraud-badge');
+                badge.className = 'badge fraud-badge-' + (color === 'red' ? 'red' : 'yellow');
+                badge.textContent = color === 'red' ? 'FRAUD DETECTED' : 'REVIEW REQUIRED';
+                document.getElementById('fraud-types-display').textContent =
+                    `Signals: ${types.length ? types.join(', ') : fraud.decision || 'Suspicious document'} | Confidence: ${score}%`;
+                if (capturedImageUrl) document.getElementById('fraud-preview-img').src = capturedImageUrl;
+                const formEl = document.getElementById('fraud-fields-form');
+                formEl.innerHTML = '';
+                ['vendor', 'date', 'store_number', 'subtotal', 'tax', 'total'].forEach(key => {
+                    if (data[key] != null) {
+                        formEl.innerHTML += `<div class="fraud-field-row">
+                            <label class="fraud-field-label">${key}</label>
+                            <input class="fraud-field-input" type="text" value="${data[key]}" data-key="${key}">
+                        </div>`;
+                    }
+                });
+                document.getElementById('fraud-review').style.display = 'block';
+            }
+
+            function approveFraudReview() {
+                document.getElementById('fraud-review').style.display = 'none';
+            }
+
+            function rejectFraudReview() {
+                document.getElementById('fraud-review').style.display = 'none';
+                document.getElementById('result-container').innerHTML = '<div class="warning-box">Document rejected — fraud review failed.</div>';
+                document.getElementById('result-container').style.display = 'flex';
+                document.getElementById('result-tabs').style.display = 'block';
+            }
+
+            // ── Main processing ──────────────────────────────────────
+            async function processDocumentBlob(blob, filename) {
+                // Reset all previous state
+                document.getElementById('loading').style.display = 'block';
+                document.getElementById('result-container').style.display = 'none';
+                document.getElementById('result-container').innerHTML = '';
+                document.getElementById('json-container').style.display = 'none';
+                document.getElementById('result-tabs').style.display = 'none';
+                document.getElementById('fraud-review').style.display = 'none';
+
+                const formData = new FormData();
+                formData.append('file', blob, filename);
+
+                try {
+                    const response = await fetch('/process-loyalty', { method: 'POST', body: formData });
+                    if (!response.ok) throw new Error('Failed to process document');
+                    const data = await response.json();
+
+                    document.getElementById('json-output').textContent = JSON.stringify(data.raw || data, null, 2);
+
+                    // Show fraud score and review panel if needed
+                    updateLoyaltyFraudBox(data.fraud || {});
+                    const fraudColor = (data.fraud || {}).color || 'green';
+                    if (fraudColor === 'red' || fraudColor === 'yellow') showFraudReview(data);
+
+                    let html = '';
+                    const vendorName = data.vendor || 'Unknown Vendor';
+
+                    if (data.doc_type && data.doc_type.toLowerCase() !== 'receipt') {
+                        html += '<div class="warning-box">WARNING: Not a receipt!</div>';
+                    } else if (!vendorName.toLowerCase().includes('safeway')) {
+                        html += `<div class="warning-box">WARNING: Expected Safeway, received ${vendorName}</div>`;
+                    } else {
+                        const points = Math.floor(data.total || 0);
+                        html += `<div class="success-box">Receipt accepted!<br>Estimated Reward Points: <strong>${points}</strong></div>`;
+                    }
+
+                    html += '<div class="card"><div class="card-header">';
+                    html += `<span class="badge">${data.doc_type || 'Unknown'}</span>`;
+                    if (data.is_duplicate) html += '<span class="badge duplicate">Duplicate</span>';
+                    html += '</div><div class="card-body">';
+
+                    const allowedKeys = ['date', 'store_number', 'subtotal', 'tax', 'total'];
+                    for (const key of allowedKeys) {
+                        if (data[key] != null && data[key] !== '') {
+                            const label = key.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+                            html += `<div class="field"><span class="label">${label}</span><span class="value">${data[key]}</span></div>`;
+                        }
+                    }
+
+                    if (data.line_items && data.line_items.length) {
+                        html += '<div class="section"><h3>Line Items</h3><table>';
+                        html += '<tr><th>Description</th><th>Total</th></tr>';
+                        data.line_items.forEach(item => {
+                            const desc = item.description || item.name || '-';
+                            const total = item.total ?? item.amount ?? '-';
+                            html += `<tr><td>${desc}</td><td>${total}</td></tr>`;
+                        });
+                        html += '</table></div>';
+                    }
+
+                    html += '</div></div>';
+
+                    document.getElementById('result-container').innerHTML = html;
+                    document.getElementById('result-container').style.display = 'flex';
+                    document.getElementById('result-container').style.flexDirection = 'column';
+                    document.getElementById('result-container').style.alignItems = 'center';
+                    document.getElementById('result-tabs').style.display = 'block';
+                    switchTab('results');
+
+                } catch (error) {
+                    console.error(error);
+                    document.getElementById('result-container').innerHTML = '<div class="warning-box">Error processing document. Please try again.</div>';
+                    document.getElementById('result-container').style.display = 'block';
+                } finally {
+                    document.getElementById('loading').style.display = 'none';
+                }
+            }
+
+            // Expose functions to the global scope for inline event handlers
+            window.switchTab = switchTab;
+            window.approveFraudReview = approveFraudReview;
+            window.rejectFraudReview = rejectFraudReview;
+
+            // ── Veryfi Lens Camera SDK ───────────────────────────────
+            function dataURItoBlob(dataURI) {
+                const byteString = atob(dataURI.split(',')[1]);
+                const mimeString = dataURI.split(',')[0].split(':')[1].split(';')[0];
+                const ab = new ArrayBuffer(byteString.length);
+                const ia = new Uint8Array(ab);
+                for (let i = 0; i < byteString.length; i++) {
+                    ia[i] = byteString.charCodeAt(i);
+                }
+                return new Blob([ab], { type: mimeString });
+            }
+
+            function initializeCamera() {
+                const cameraBtn = document.getElementById('camera-btn');
+                const veryfiCameraEl = document.getElementById('veryfi-camera');
+                cameraBtn.addEventListener('click', () => {
+                    const clientId = '{{ client_id }}';
+                    if (!clientId) {
+                        alert('Camera functionality is not available: Veryfi Client ID is not configured.');
+                        return;
+                    }
+                    try {
+                        const veryfiLens = new VeryfiLens();
+                        veryfiLens.on('data', (data) => {
+                            const base64Image = data.base64;
+                            const blob = dataURItoBlob(base64Image);
+                            const file = new File([blob], `capture-${Date.now()}.jpg`, { type: 'image/jpeg' });
+                            handleFile(file);
+                            veryfiLens.destroy();
+                            veryfiCameraEl.style.display = 'none';
+                        });
+                        veryfiLens.on('close', () => {
+                            veryfiCameraEl.style.display = 'none';
+                            veryfiLens.destroy();
+                        });
+                        veryfiCameraEl.style.display = 'block';
+                        veryfiLens.init(clientId, '#veryfi-camera');
+                    } catch (error) {
+                        console.error('Failed to initialize Veryfi Lens:', error);
+                        alert('An error occurred while trying to start the camera. Please check the console for details.');
+                    }
+                });
+            }
+
+            // This robust pattern ensures the camera is initialized whether the SDK loads before or after the DOM content.
+            if (window.VeryfiLens) {
+                initializeCamera();
+            } else {
+                document.addEventListener('VeryfiLens.ready', initializeCamera);
+            }
+            })();
+        </script>
+    </body>
+</html>
